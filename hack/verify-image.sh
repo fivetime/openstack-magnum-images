@@ -40,15 +40,27 @@ LOOP=$(losetup --find --show -P "$RAW")
 
 # The layout is block-device-kubernetes: an ESP, a BIOS boot partition and an
 # ext4 root. Probe for the one carrying /sbin/init rather than assuming p3.
+#
+# Tried for a while: right after losetup a build found none of the partitions
+# on an image like the ones before it, so the devices may not be there yet.
 root_part=
-for part in "$LOOP"p*; do
-    [[ -b "$part" ]] || continue
-    [[ "$(blkid -o value -s TYPE "$part" 2>/dev/null)" == ext4 ]] || continue
-    mount -o ro "$part" "$MNT"
-    if [[ -x "$MNT/sbin/init" || -L "$MNT/sbin/init" ]]; then root_part=$part; break; fi
-    umount "$MNT"
+for _ in $(seq 1 15); do
+    for part in "$LOOP"p*; do
+        [[ -b "$part" ]] || continue
+        [[ "$(blkid -p -o value -s TYPE "$part" 2>/dev/null)" == ext4 ]] || continue
+        mount -o ro "$part" "$MNT" || continue
+        if [[ -x "$MNT/sbin/init" || -L "$MNT/sbin/init" ]]; then root_part=$part; break 2; fi
+        umount "$MNT"
+    done
+    sleep 2
+    partprobe "$LOOP" 2>/dev/null || true
 done
-[[ -n "$root_part" ]] || die "no ext4 root filesystem with /sbin/init found"
+if [[ -z "$root_part" ]]; then
+    ls -l "$LOOP"* >&2 || true
+    sfdisk -l "$LOOP" >&2 || true
+    blkid -p "$LOOP"p* >&2 || true
+    die "no ext4 root filesystem with /sbin/init found"
+fi
 log "root filesystem: $root_part"
 
 # bin_version <path> <args...> — run the binary from the image under the host
