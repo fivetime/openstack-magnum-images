@@ -321,6 +321,7 @@ jobs:
       # keep its default in step with the `elements` input above.
       - name: Build
         run: |
+          free -g; df -h /tmp .
           uv run disk-image-create -t raw -o "${NAME}" \
             vm "${{ matrix.element }}" block-device-kubernetes kubernetes \
             ${EXTRA_ELEMENTS}
@@ -347,7 +348,12 @@ jobs:
           DIB_KATA_VERSION: ${{ env.KATA_VERSION }}
           DIB_GVISOR_RELEASE: ${{ env.GVISOR_RELEASE }}
           DIB_CNI_IMAGES: ${{ env.DIB_CNI_IMAGES }}
-          DIB_MIN_TMPFS: "4"
+          # Where the root filesystem is assembled: a tmpfs, which gets half of
+          # the memory, when that half is at least this many GB, and /tmp on the
+          # disk otherwise. With kata and the CNI images it holds about 10 GB;
+          # at 4 a runner with 16 GB of memory ran out of space unpacking
+          # Cilium, whatever the size of the image.
+          DIB_MIN_TMPFS: "14"
           DIB_CLOUD_INIT_GROWPART_DEVICES: '["/"]'
           DIB_SKIP_BASE_PACKAGE_INSTALL: "1"
           # 16 GB, because the default element set includes kata, and kata
