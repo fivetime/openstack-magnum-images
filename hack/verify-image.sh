@@ -123,6 +123,18 @@ if [[ -d "$MNT/var/lib/containerd" ]] &&
     images_preloaded=true
 fi
 
+# The cni-images element writes this list only after the CRI in the chroot found
+# every image on it.
+calico_v=""; cilium_v=""
+if [[ -f "$MNT/etc/cni-images.txt" ]]; then
+    calico_v=$(sed -n 's|^quay\.io/calico/node:v\([^@]*\).*|\1|p' "$MNT/etc/cni-images.txt")
+    cilium_v=$(sed -n 's|^quay\.io/cilium/cilium:v\([^@]*\).*|\1|p' "$MNT/etc/cni-images.txt")
+    [[ -n "$calico_v" && -n "$cilium_v" ]] ||
+        die "/etc/cni-images.txt names no Calico or no Cilium version"
+    log "CNI images preloaded: calico ${calico_v}, cilium ${cilium_v}"
+fi
+log "root filesystem usage: $(df -h --output=used,avail,pcent "$MNT" | tail -1 | xargs)"
+
 # The sandbox image is recorded, not asserted here. Whether it was actually
 # preloaded is checked inside the chroot by the containerd-conf-d element's
 # post-install.d/81-verify-sandbox-preloaded, which can ask containerd through
@@ -234,6 +246,7 @@ jq -n \
     --arg runsc_version "$runsc_v" \
     --arg kata_version "${kata_v#v}" \
     --arg kata_handlers "$kata_handlers" \
+    --arg calico_version "$calico_v" --arg cilium_version "$cilium_v" \
     --arg build_run_id "${GITHUB_RUN_ID:-}" \
     --arg source_commit "${GITHUB_SHA:-}" \
     --argjson images_preloaded "$images_preloaded" \
@@ -245,6 +258,7 @@ jq -n \
       crictl_version:$crictl_version, crun_version:$crun_version,
       runsc_version:$runsc_version, kata_version:$kata_version,
       kata_handlers:$kata_handlers,
+      calico_version:$calico_version, cilium_version:$cilium_version,
       build_run_id:$build_run_id,
       source_commit:$source_commit, images_preloaded:$images_preloaded,
       qemu_guest_agent:$qemu_guest_agent,

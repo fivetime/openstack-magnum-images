@@ -102,6 +102,7 @@ props=(
 # without booting a node.
 for key in containerd_version runc_version cni_plugins_version crictl_version \
            crun_version runsc_version kata_version kata_handlers \
+           calico_version cilium_version \
            build_run_id source_commit boot_verified images_preloaded; do
     value=$(m "$key")
     [[ -n "$value" ]] && props+=(--property "${key}=${value}")

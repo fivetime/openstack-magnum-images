@@ -70,6 +70,9 @@ on:
         #   gvisor   runsc, a userspace kernel; no /dev/kvm needed
         #   kata     a real VM per pod, with QEMU and cloud-hypervisor
         #
+        # cni-images is not a runtime: it preloads the Calico and Cilium images
+        # the driver deploys, so that a new node does not wait for a registry.
+        #
         # A handler is all the image can carry. A RuntimeClass is a cluster
         # object, so nothing schedules onto any of these until one exists
         # naming the handler; magnum-cluster-api creates them per cluster
@@ -83,7 +86,11 @@ on:
         # cannot currently start a QEMU sandbox here. That is store space in
         # Glance, not boot cost: the images are raw and Glance's backend is
         # RBD, so nodes CoW-clone them instead of copying.
-        default: "node-tuning containerd-conf-d crun gvisor kata"
+        default: "node-tuning containerd-conf-d crun gvisor kata cni-images"
+      driver_ref:
+        description: 'Branch or tag of magnum-cluster-api with the list of CNI images'
+        type: string
+        default: "main"
       release:
         description: Publish the manifest and checksum to a GitHub Release
         type: boolean
@@ -301,6 +308,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           CONTAINERD_SERIES: ${{ vars.CONTAINERD_SERIES }}
 
+      # What the Cluster API driver for Magnum makes a node pull, so that the
+      # node has it already. Only read by the cni-images element.
+      - name: Resolve the CNI images
+        run: ./hack/cni-images.sh
+        env:
+          MAGNUM_CLUSTER_API_REF: ${{ inputs.driver_ref || 'main' }}
+
       # raw only: Glance can CoW-clone a raw image that sits in the RBD store,
       # while a qcow2 forces a full copy on every node boot - the cost this
       # pipeline exists to avoid. EXTRA_ELEMENTS carries the local additions;
@@ -311,7 +325,7 @@ jobs:
             vm "${{ matrix.element }}" block-device-kubernetes kubernetes \
             ${EXTRA_ELEMENTS}
         env:
-          EXTRA_ELEMENTS: ${{ inputs.elements || vars.EXTRA_ELEMENTS || 'node-tuning containerd-conf-d crun gvisor kata' }}
+          EXTRA_ELEMENTS: ${{ inputs.elements || vars.EXTRA_ELEMENTS || 'node-tuning containerd-conf-d crun gvisor kata cni-images' }}
           ELEMENTS_PATH: ${{ github.workspace }}/elements
           DIB_RELEASE: ${{ matrix.release }}
           DIB_KUBERNETES_VERSION: ${{ matrix.k8s }}
@@ -332,6 +346,7 @@ jobs:
           DIB_CRUN_VERSION: ${{ env.CRUN_VERSION }}
           DIB_KATA_VERSION: ${{ env.KATA_VERSION }}
           DIB_GVISOR_RELEASE: ${{ env.GVISOR_RELEASE }}
+          DIB_CNI_IMAGES: ${{ env.DIB_CNI_IMAGES }}
           DIB_MIN_TMPFS: "4"
           DIB_CLOUD_INIT_GROWPART_DEVICES: '["/"]'
           DIB_SKIP_BASE_PACKAGE_INSTALL: "1"

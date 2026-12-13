@@ -1,0 +1,67 @@
+#!/bin/bash
+# SPDX-License-Identifier: Apache-2.0
+#
+# Pull the images of the CNI plugins into the node image.
+#
+# A node is not Ready before its CNI agent runs, and the agent is the largest
+# image a node has to pull. With a slow registry that pull has taken minutes
+# and timed out, long enough for a health check to replace the node.
+#
+# DIB_CNI_IMAGES is the list of references, exactly as the manifests of the
+# Cluster API driver for Magnum have them (hack/cni-images.sh).
+#
+# Pulled through the CRI and not with ctr: the CRI is what the kubelet asks,
+# and for a reference with a digest it looks the image up without the tag.
+# crictl leaves the same records behind that such a pull on a node would.
+
+if [ ${DIB_DEBUG_TRACE:-1} -gt 0 ]; then
+    set -x
+fi
+
+set -eu
+set -o pipefail
+
+[ -n "${DIB_CNI_IMAGES:-}" ] ||
+    { echo "cni-images: DIB_CNI_IMAGES is empty" >&2; exit 1; }
+
+SOCK=/run/containerd/containerd.sock
+CRICTL="crictl --runtime-endpoint unix://$SOCK --image-endpoint unix://$SOCK --timeout 900s"
+
+# systemd is not running in the chroot, so containerd is started as a plain
+# binary, and only that process is stopped again.
+containerd --config /etc/containerd/config.toml &
+CTRD_PID=$!
+trap 'kill "$CTRD_PID" 2>/dev/null || true' EXIT
+
+for i in $(seq 1 60); do
+    $CRICTL version >/dev/null 2>&1 && break
+    kill -0 "$CTRD_PID" 2>/dev/null ||
+        { echo "cni-images: containerd exited before it answered" >&2; exit 1; }
+    [ "$i" = 60 ] && { echo "cni-images: containerd does not answer" >&2; exit 1; }
+    sleep 1
+done
+
+for image in $DIB_CNI_IMAGES; do
+    for i in 1 2 3 4 5; do
+        $CRICTL pull "$image" && break
+        [ "$i" = 5 ] && { echo "cni-images: cannot pull ${image}" >&2; exit 1; }
+        sleep 15
+    done
+done
+
+# Ask the way the kubelet does. inspecti fails for an image that is not there.
+for image in $DIB_CNI_IMAGES; do
+    $CRICTL inspecti "$image" >/dev/null ||
+        { echo "cni-images: ${image} was pulled but is not found" >&2; exit 1; }
+done
+$CRICTL images
+
+kill "$CTRD_PID"
+wait "$CTRD_PID" 2>/dev/null || true
+trap - EXIT
+while [ -S "$SOCK" ]; do
+    sleep 1
+done
+
+# The record hack/verify-image.sh and hack/gate.sh read.
+printf '%s\n' $DIB_CNI_IMAGES >/etc/cni-images.txt

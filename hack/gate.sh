@@ -271,6 +271,17 @@ PAUSE=$(awk -F'"' '/^[[:space:]]*sandbox_image[[:space:]]*=/{print $2; exit}' \
 [ -n "$PAUSE" ] || fail no-sandbox-image
 echo "gate: running the node's own sandbox image ${PAUSE}"
 
+# The images of the CNI plugins are still there on a booted node, and the CRI
+# answers for them by the same reference a pod would use.
+CNI_IMAGES=0
+if [ -f /etc/cni-images.txt ]; then
+    while read -r image; do
+        crictl inspecti "$image" >/dev/null || fail "cni-image-missing ${image}"
+        CNI_IMAGES=$((CNI_IMAGES + 1))
+    done </etc/cni-images.txt
+    echo "gate: ${CNI_IMAGES} CNI images are preloaded"
+fi
+
 # One pod per runtime handler, each to Ready, one at a time.
 #
 # This used to run a single pod under the default handler, and a handler that
@@ -329,7 +340,7 @@ CTRD=$(containerd --version | awk '{print $3}')
 
 # One line, last: the console log is size-capped, so the sentinel has to
 # survive sitting at the end of a long boot.
-echo "GATE_RESULT status=PASS kubelet=${KUBELET} node_ready=${NODE} default=crun handlers=${OK:-none} containerd=${CTRD}"
+echo "GATE_RESULT status=PASS kubelet=${KUBELET} node_ready=${NODE} default=crun handlers=${OK:-none} containerd=${CTRD} cni_images=${CNI_IMAGES}"
 EOF
 
 log "creating network ${NAME} (no router: the test needs no egress)"
