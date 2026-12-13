@@ -81,7 +81,7 @@ on:
         # on the node admits the pod and then fails it at container creation,
         # which is far harder to diagnose than being refused up front.
         #
-        # kata is what makes DIB_IMAGE_SIZE 12 or more rather than 3 - since 4.1.0 it
+        # kata is what makes DIB_IMAGE_SIZE 12 rather than 3 - since 4.1.0 it
         # is two tarballs, runtime-rs and the Go runtime, because runtime-rs
         # cannot currently start a QEMU sandbox here. That is store space in
         # Glance, not boot cost: the images are raw and Glance's backend is
@@ -350,24 +350,25 @@ jobs:
           DIB_CNI_IMAGES: ${{ env.DIB_CNI_IMAGES }}
           # Where the root filesystem is assembled: a tmpfs, which gets half of
           # the memory, when that half is at least this many GB, and /tmp on the
-          # disk otherwise. With kata and the CNI images it holds about 10 GB;
+          # disk otherwise. With kata and the CNI images it holds over 7 GB;
           # at 4 a runner with 16 GB of memory ran out of space unpacking
           # Cilium, whatever the size of the image.
           DIB_MIN_TMPFS: "14"
           DIB_CLOUD_INIT_GROWPART_DEVICES: '["/"]'
           DIB_SKIP_BASE_PACKAGE_INSTALL: "1"
-          # 16 GB, because the default element set includes kata, and kata
+          # 12 GB, because the default element set includes kata, and kata
           # is two tarballs since 4.1.0 - runtime-rs and the Go runtime, about
-          # 3.8 GB together once the 87 paths they share are counted once - and
-          # cni-images, whose images containerd keeps packed and unpacked.
-          # Building the default set at 12 fails on a full filesystem while it
-          # unpacks Cilium. hack/verify-image.sh logs how much is left.
+          # 3.8 GB together once the 87 paths they share are counted once.
+          # With cni-images the root filesystem holds 7.4 GB;
+          # hack/verify-image.sh logs how much is left.
+          # Building the default set at 3 fails on a full filesystem rather
+          # than on anything informative.
           #
           # Larger is close to free here and the reason is worth keeping: the
           # image is raw and Glance stores it in RBD, so a node CoW-clones it.
           # The flavour's root disk has to hold it, which magnum-medium's 40 GB
           # does several times over.
-          DIB_IMAGE_SIZE: ${{ vars.DIB_IMAGE_SIZE || '16' }}
+          DIB_IMAGE_SIZE: ${{ vars.DIB_IMAGE_SIZE || '12' }}
 
       # A build that finished is not a build that is correct. Read the claims
       # back out of the filesystem before anything downstream trusts them.
