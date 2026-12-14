@@ -29,7 +29,6 @@ set -Eeuo pipefail
 # Separated by any whitespace: newlines here, spaces when passed as the `os`
 # input of a manual run. An entry never contains whitespace itself.
 OS_LIST=${OS_LIST:-"debian/13/debian-minimal/trixie
-ubuntu/22.04/ubuntu-minimal/jammy
 ubuntu/24.04/ubuntu-minimal/noble
 ubuntu/26.04/ubuntu-minimal/resolute
 rockylinux/9/rocky-container/9

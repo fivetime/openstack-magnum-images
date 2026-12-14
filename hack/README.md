@@ -40,7 +40,7 @@ endoflife.date 返回的老 minor 扣掉；`K8S_LIST` 显式指定的版本不�
 
 | 脚本 | 职责 |
 |---|---|
-| `discover.sh` | 运行时算出构建矩阵：维护中的 minor × OS × 架构，扣掉已发布的组合。输出 GitHub matrix JSON。OS 列表在脚本顶部 `OS_LIST`：Debian 13、Ubuntu 22.04/24.04/26.04、Rocky 9/10、AlmaLinux 9/10 |
+| `discover.sh` | 运行时算出构建矩阵：维护中的 minor × OS × 架构，扣掉已发布的组合。输出 GitHub matrix JSON。OS 列表在脚本顶部 `OS_LIST`：Debian 13、Ubuntu 24.04/26.04、Rocky 9/10、AlmaLinux 9/10 |
 | `verify-image.sh` | loop 挂载刚构建的 raw，**从文件系统里读回**二进制是否存在、kubelet 版本是否真等于声称的版本、containerd 是否 `SystemdCgroup = true`，写 manifest |
 | `glance/push.sh` | 按 manifest 打属性传 Glance，`copy-image` 路由进 RBD store 并轮询确认。**传上去是 private** |
 | `glance/retire.sh` | 门禁成功（或 `SKIP_GATE` 跳过）后才删掉 `push.sh` 上传前记在 `old-image-ids.txt` 里的同名旧镜像；还有 CoW 克隆删不掉的改名为 `<名字>-superseded-<时间>`。门禁失败或云跑不了门禁时旧镜像原样保留（2026-10-14 RabbitMQ 故障期间，旧流程在门禁前就删了旧镜像，debian-13-v1.36.5 的公开镜像因此消失，只剩一张没验过的 private 新镜像） |
@@ -183,9 +183,12 @@ manifest 只需要 `k8s_version`/`arch`/`os_name`/`os_version` 四个字段，`G
 
 ## 发行版矩阵与加新发行版要动的地方
 
-当前 `OS_LIST`（`discover.sh`）：Debian 13 trixie · Ubuntu 22.04 jammy / 24.04 noble /
-26.04 resolute · Rocky Linux 9 / 10 · AlmaLinux 9 / 10。上游 `ci.yaml` 只跑前四个，
+当前 `OS_LIST`（`discover.sh`）：Debian 13 trixie · Ubuntu 24.04 noble /
+26.04 resolute · Rocky Linux 9 / 10 · AlmaLinux 9 / 10。`ci.yaml` 只跑其中几个，
 那是上游的 PR 门禁，不必跟。
+
+Ubuntu 22.04 从 2026-12-15 起不再提供：默认内核 5.15 不支持 NFS 的 `xprtsec` 挂载选项，
+多节点共享卷（RWX）挂不上。合并上游时不要把它加回来。
 
 一个发行版能不能进矩阵由四道闸决定，加新发行版就是把这四处都过一遍：
 

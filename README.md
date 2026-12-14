@@ -48,14 +48,14 @@ exporting the `ELEMENTS_PATH` and running the following command:
 
 ```shell
 export ELEMENTS_PATH=$PWD/elements
-export DIB_RELEASE=jammy
+export DIB_RELEASE=noble
 export DIB_CLOUD_INIT_GROWPART_DEVICES="/"
 export DIB_SKIP_BASE_PACKAGE_INSTALL=1
 export DIB_KUBERNETES_VERSION=1.37.2
 disk-image-create vm ubuntu-minimal block-device-kubernetes kubernetes
 ```
 
-For Ubuntu 24.04 variant, `DIB_RELEASE` should be changed to `noble`.
+For Ubuntu 26.04 variant, `DIB_RELEASE` should be changed to `resolute`.
 
 For Debian variant, `DIB_RELEASE` should be changed to `trixie` and the `ubuntu-minimal` element to `debian-minimal`.
 
