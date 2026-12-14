@@ -211,10 +211,24 @@ jobs:
       # That is what every arm64 job did until this was added.
       GLANCE: ${{ (inputs.glance == true || vars.GLANCE_ENABLED == 'true') && matrix.in_datacenter }}
     steps:
+      # Ubuntu 26.04 defaults to sudo-rs, which ignores `sudo -E`. The build
+      # then loses its variables: diskimage-builder passes ARCH and the DIB_*
+      # ones that way, and so does the verify step below. The original sudo is
+      # still installed there; earlier releases have no such alternative.
+      - name: Use the sudo that can preserve the environment
+        run: |
+          if [ -x /usr/bin/sudo.ws ]; then
+              sudo update-alternatives --set sudo /usr/bin/sudo.ws
+          fi
+          KEEP=me sudo -E printenv KEEP
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: step-security/setup-uv@edab89485182ad96613ff847804c272ab5d1e03f # v10.0.0
         with:
           enable-cache: true
+          # What noble has. uv.lock pins packages that have no wheel for the
+          # Python 3.14 of Ubuntu 26.04 and don't build with it.
+          python-version: "3.12"
       - run: uv sync
 
       # apt-get update first. GitHub-hosted runners ship with populated package
@@ -269,8 +283,8 @@ jobs:
         run: sudo chown root /bin/tar && sudo chmod u+s /bin/tar
 
       # debootstrap knows a release by a script named after it, and Ubuntu's
-      # scripts are all symlinks to one generic script. The runner is noble,
-      # whose debootstrap (1.0.134) predates resolute (26.04) and never learns
+      # scripts are all symlinks to one generic script. On a noble runner,
+      # debootstrap (1.0.134) predates resolute (26.04) and never learns
       # it through updates, so the symlink has to be added here. Harmless for
       # a release the package already knows.
       - if: matrix.element == 'ubuntu-minimal'
